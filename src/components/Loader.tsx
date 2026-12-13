@@ -1,0 +1,11 @@
+export function Loader() {
+  return (
+    <div role="status" className="flex flex-col items-center gap-4 py-24 text-slate-300">
+      <span
+        aria-hidden="true"
+        className="size-12 animate-spin rounded-full border-4 border-slate-600 border-t-amber-400"
+      />
+      <span>Завантаження…</span>
+    </div>
+  )
+}
