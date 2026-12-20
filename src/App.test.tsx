@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -73,5 +73,138 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Більше' }))
     expect(screen.getAllByTestId('show-card')).toHaveLength(50)
     expect(screen.queryByRole('button', { name: 'Більше' })).not.toBeInTheDocument()
+  })
+})
+
+const searchResults = [
+  { score: 0.9, show: { ...apiShows[0], id: 101, name: 'Breaking Bad', rating: { average: 9.2 } } },
+  { score: 0.8, show: { ...apiShows[0], id: 102, name: 'Breaking Point', rating: { average: 9.5 } } },
+  // Fuzzy result whose name does not contain the query: it must be dropped.
+  { score: 0.3, show: { ...apiShows[0], id: 103, name: 'Braking News', rating: { average: 9.9 } } },
+]
+
+function respond(body: unknown) {
+  return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) })
+}
+
+/** Answers the catalog URL with apiShows and the search URL with `search`. */
+function mockFetchByUrl(search: (url: string) => Promise<unknown>) {
+  const fetchMock = vi.fn((url: string) =>
+    url.includes('/search/shows') ? search(url) : respond(apiShows),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function typeQuery(value: string) {
+  fireEvent.change(screen.getByLabelText('Пошук за назвою'), { target: { value } })
+}
+
+describe('App search', () => {
+  it('shows the search field above the catalog', async () => {
+    mockFetchByUrl(() => respond([]))
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    const input = screen.getByRole('searchbox', { name: 'Пошук за назвою' })
+    const firstCard = screen.getAllByTestId('show-card')[0]
+    expect(input.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows only shows whose name contains the query, sorted by rating', async () => {
+    const fetchMock = mockFetchByUrl(() => respond(searchResults))
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    typeQuery('  BREAKING ')
+    expect(screen.getByRole('status')).toHaveTextContent('Завантаження…')
+
+    await waitFor(() => expect(screen.getAllByTestId('show-card')).toHaveLength(2))
+    const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(names).toEqual(['Breaking Point', 'Breaking Bad'])
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.tvmaze.com/search/shows?q=BREAKING',
+      expect.anything(),
+    )
+    expect(screen.queryByRole('button', { name: 'Більше' })).not.toBeInTheDocument()
+  })
+
+  it('sends one request after typing stops', async () => {
+    const fetchMock = mockFetchByUrl(() => respond(searchResults))
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    typeQuery('b')
+    typeQuery('br')
+    typeQuery('bre')
+    await waitFor(() => expect(screen.getAllByTestId('show-card')).toHaveLength(2))
+
+    const searchCalls = fetchMock.mock.calls.filter(([url]) => url.includes('/search/shows'))
+    expect(searchCalls.map(([url]) => url)).toEqual(['https://api.tvmaze.com/search/shows?q=bre'])
+  })
+
+  it('shows a message when nothing is found', async () => {
+    mockFetchByUrl(() => respond(searchResults))
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    typeQuery(' qzxjvw ')
+
+    expect(await screen.findByText('За запитом «qzxjvw» нічого не знайдено.')).toBeInTheDocument()
+    expect(screen.queryByTestId('show-card')).not.toBeInTheDocument()
+  })
+
+  it('shows a search error when the search request fails', async () => {
+    mockFetchByUrl(() => Promise.reject(new TypeError('Failed to fetch')))
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    typeQuery('breaking')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося виконати пошук')
+    expect(screen.queryByTestId('show-card')).not.toBeInTheDocument()
+  })
+
+  it('repeats the same search on "Спробувати ще раз" after an error', async () => {
+    let searchCalls = 0
+    mockFetchByUrl(() => {
+      searchCalls += 1
+      return searchCalls === 1 ? Promise.reject(new TypeError('Failed to fetch')) : respond(searchResults)
+    })
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    typeQuery('breaking')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося виконати пошук')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Завантаження…')
+
+    await waitFor(() => expect(screen.getAllByTestId('show-card')).toHaveLength(2))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(searchCalls).toBe(2)
+  })
+
+  it('does not show "Спробувати ще раз" when the catalog fails to load', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    render(<App />)
+
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('button', { name: 'Спробувати ще раз' })).not.toBeInTheDocument()
+  })
+
+  it('shows the first 24 catalog cards again when the field is cleared', async () => {
+    mockFetchByUrl(() => respond(searchResults))
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+    fireEvent.click(screen.getByRole('button', { name: 'Більше' }))
+    expect(screen.getAllByTestId('show-card')).toHaveLength(48)
+
+    typeQuery('breaking')
+    await waitFor(() => expect(screen.getAllByTestId('show-card')).toHaveLength(2))
+
+    typeQuery('')
+    expect(screen.getAllByTestId('show-card')).toHaveLength(24)
+    expect(screen.getByRole('button', { name: 'Більше' })).toBeInTheDocument()
   })
 })

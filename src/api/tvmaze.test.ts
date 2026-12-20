@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fetchShows } from './tvmaze'
+import { fetchShows, searchShows } from './tvmaze'
 
 const rawShow = {
   id: 1,
@@ -78,5 +78,38 @@ describe('fetchShows', () => {
     const result = fetchShows(controller.signal)
     controller.abort()
     await expect(result).rejects.toThrow()
+  })
+})
+
+describe('searchShows', () => {
+  it('requests the encoded query and keeps only shows whose name contains it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () =>
+        Promise.resolve([
+          { score: 0.9, show: { ...rawShow, id: 1, name: 'Tom & Jerry' } },
+          { score: 0.5, show: { ...rawShow, id: 2, name: 'Tom and Jerry Tales' } },
+          { score: 0.4, show: { ...rawShow, id: 3, name: 'THE TOM & JERRY SHOW' } },
+        ]),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const shows = await searchShows('  tom & jerry ')
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.tvmaze.com/search/shows?q=tom%20%26%20jerry')
+    expect(shows.map((show) => show.name)).toEqual(['Tom & Jerry', 'THE TOM & JERRY SHOW'])
+    expect(shows[0]).toEqual({
+      id: 1,
+      name: 'Tom & Jerry',
+      year: 2008,
+      rating: 9.2,
+      imageUrl: 'https://example.com/1.jpg',
+    })
+  })
+
+  it('rejects on a non-OK status', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500 }))
+    await expect(searchShows('bad')).rejects.toThrow()
   })
 })

@@ -89,3 +89,96 @@ User answers:
 - Підмінив `fetch` на запит без відповіді і заново запустив застосунок без перезавантаження сторінки: видно спінер і текст «Завантаження…», карток 0; зробив знімок екрана.
 - Підмінив `fetch` на запит, що падає, і заново запустив застосунок без перезавантаження сторінки: видно повідомлення «Не вдалося завантажити серіали. Перевірте підключення до інтернету та оновіть сторінку.», карток 0; зробив знімок екрана.
 - Прочитав консоль: помилок немає; є лише повідомлення Vite і підказка про React DevTools.
+
+## Feature 2
+
+### Prompt
+
+Продовжуємо роботу над проектом. Додай над каталогом поле пошуку за назвою серіалу. Якщо пошук іде через API, використай наявну функцію запиту з https://www.tvmaze.com/api#show-search. Коли нічого не знайдено, сторінка показує повідомлення про це. Готово, коли сторінка показує тільки ті серіали, в назві яких є запит з поля пошуку. Якщо по запиту в полі пошуку результатів немає - сторінка відоражає відповідне повідомлення. Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив. Якщо в консолі є помилки, наведи їх. Перед планом спитай мене про все, що незрозуміло. Після затвердження плану спершу створи в NOTES.md розділ «Feature 2» з підрозділами Prompt, Plan changes і Plan. У Prompt встав цей промпт без змін. У Plan changes перелічи українською, що я просив змінити в плані, або напиши None. У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: Search shows by name (Feature 2)
+
+##### Context
+The catalog page (Feature 1) shows 240 TVmaze shows sorted by rating, 24 at a time.
+The user wants a search field above the catalog that finds shows by name.
+Done means:
+- The page shows only shows whose name contains the query from the search field.
+- If nothing is found, the page shows a message about it.
+
+User answers:
+- Source: the TVmaze API `GET https://api.tvmaze.com/search/shows?q=…` (https://www.tvmaze.com/api#show-search). The API search is fuzzy and returns at most 10 results, so the results are also filtered on the client by "name contains the query".
+- Trigger: while typing, with a 300 ms debounce.
+- Rules: case-insensitive; spaces at the ends are ignored; an empty field shows the full catalog; results keep the sort by rating; after the query changes, the page shows the first 24 cards again; the empty-result text is «За запитом «…» нічого не знайдено.»
+
+Note: the code has no search function yet. I add `searchShows` next to `fetchShows` and reuse its request logic (10 s timeout, abort, error on non-OK status).
+
+##### Steps
+0. First: add to `NOTES.md` the section `## Feature 2` with:
+   - `### Prompt`: the user's prompt, unchanged.
+   - `### Plan changes`: in Ukrainian, what the user asked to change in the plan, or `None`.
+   - `### Plan`: this approved plan, unchanged, with every heading three levels lower (`#` → `####`, `##` → `#####`).
+1. `src/api/tvmaze.ts`:
+   - Move the body of `fetchShows` (timeout, abort, status check, `json()`) into a private `fetchJson<T>(url, signal)`. `fetchShows` calls it; its behavior does not change.
+   - Add `SEARCH_URL = 'https://api.tvmaze.com/search/shows'` and `searchShows(query, signal)`: requests `?q=${encodeURIComponent(query)}`, maps `[{ score, show }]` with `toShow`, then keeps only shows that pass `nameMatches`.
+2. `src/lib/nameMatches.ts`: `nameMatches(name, query)` → `name.toLowerCase().includes(query.trim().toLowerCase())`.
+3. `src/hooks/useShowSearch.ts`: takes the query. Trimmed query empty → `{ status: 'idle' }`. Otherwise waits 300 ms, then calls `searchShows`; states `loading | error | success` (results sorted with `sortByRating`). A new query cancels the timer and aborts the previous request.
+4. `src/components/SearchBox.tsx`: `<input type="search">` with a visible label «Пошук за назвою», placeholder «Наприклад, Breaking Bad», same dark style as the page.
+5. `src/components/ErrorMessage.tsx`: add an optional `message` prop; the default stays the current catalog text.
+6. `src/App.tsx`:
+   - `query` state; `SearchBox` between the heading and the catalog.
+   - On change: set `query` and reset `visibleCount` to 24.
+   - Empty query → the current catalog (unchanged).
+   - Non-empty query → search state: `Loader`; `ErrorMessage` with «Не вдалося виконати пошук. Перевірте підключення до інтернету та спробуйте ще раз.»; results in `ShowGrid` with the same "Більше" logic; no results → «За запитом «{trimmed query}» нічого не знайдено.»
+   - The field is visible in every state, also while the catalog loads or fails.
+7. UI text is in Ukrainian.
+8. Tests:
+   - `src/lib/nameMatches.test.ts`: case, spaces at the ends, no match.
+   - `src/api/tvmaze.test.ts`: `searchShows` builds the encoded URL, maps results, drops fuzzy results whose name does not contain the query; existing `fetchShows` tests still pass.
+   - `src/App.test.tsx`: typing a query → only matching cards, sorted by rating; no results → the message; search request fails → the search error; clearing the field → the catalog of 24 cards again; the search field is present. The `fetch` mock answers by URL (catalog vs search).
+9. No commit. The user asks for one when they are ready.
+
+##### Decisions
+- The search shows at most 10 results (TVmaze limit), so "Більше" never appears in search results in practice. The logic stays the same for consistency.
+- While a search request is in flight, the page shows the loader instead of the old results.
+- A search request that hangs longer than 10 s counts as an error (same as the catalog).
+- Typing during the 300 ms debounce shows the loader at once, so the old catalog does not flash as "results".
+
+##### Verification
+- `npm run build`, `npm run lint`, `npx vitest run`.
+- Browser (Claude in Chrome): `npm run dev`, open at 1280 px width.
+  - Check that the search field is above the catalog.
+  - Type `breaking` → every card name contains "breaking" (case-insensitive, checked by script); ratings do not increase; screenshot.
+  - Type `  GIRLS ` → the same check.
+  - Type a nonsense query (e.g. `qzxjvw`) → the message «За запитом «qzxjvw» нічого не знайдено.»; screenshot.
+  - Clear the field → 24 catalog cards and "Більше" again.
+  - Check in network requests that `search/shows?q=…` is called, and not on every key (debounce).
+  - Read the console errors and report them.
+  - The search error state is checked by tests; in the browser I try replacing `fetch` with a failing one; if I cannot, I say so.
+- The report says what I checked, what I saw and what I did not check.
+
+### Code review
+
+- Знахідка 1 (important), `src/hooks/useShowSearch.ts:37`: після помилки пошуку повторити його неочевидно, хоча повідомлення радить «спробуйте ще раз». Новий запит іде лише тоді, коли змінюється запит без пробілів на краях, тому пробіл у кінці або Enter залишають помилку. Уточнення після перевірки: якщо стерти й знову ввести літеру, пошук повторюється. Рішення: додати кнопку «Спробувати ще раз» з тестом.
+
+### After review
+
+- Додати кнопку «Спробувати ще раз» з тестом. Зроблено: у `useShowSearch` додано лічильник спроб, стан `error` має функцію `retry`. `ErrorMessage` отримав параметр `onRetry`, кнопка є лише в помилці пошуку. У `src/App.test.tsx` додано 2 тести: повторний пошук після помилки показує результати; у помилці каталогу кнопки немає. Без виправлення перший тест падає.
+
+### Browser check
+
+Перевірку в браузері (Chrome, `http://localhost:5173`, вікно шириною 1280 px) я зробив до появи кнопки «Спробувати ще раз». Кнопку в браузері не перевіряв.
+
+- Відкрив сторінку і зробив знімок екрана: поле «Пошук за назвою» стоїть між заголовком і картками.
+- Клікнув у поле, ввів з клавіатури `breaking` і зачекав 2 с: скрипт знайшов 10 карток, назва кожної містить «breaking», рейтинги не зростають (перша — Breaking Bad, ★ 9.2, останні — з «★ —»), кнопки «Більше» немає; зробив знімок екрана.
+- Виділив текст (Cmd+A) і ввів `  GIRLS ` з пробілами на краях: скрипт знайшов 10 карток, назва кожної містить «girls» (перша — Gilmore Girls, ★ 8.0).
+- Прочитав мережеві запити після введення `  GIRLS `: на 8 натискань клавіш був 1 запит `https://api.tvmaze.com/search/shows?q=GIRLS`, статус 200.
+- Виділив текст (Cmd+A) і ввів `qzxjvw`: на знімку екрана є текст «За запитом «qzxjvw» нічого не знайдено.» і немає карток; був 1 запит `search/shows?q=qzxjvw`, статус 200.
+- Очистив поле (Cmd+A, Backspace): скрипт знайшов 24 картки, перша — Breaking Bad, кнопка «Більше» на місці.
+- Підмінив скриптом `fetch`, щоб пошуковий запит падав, і ввів `friends`: на знімку екрана є повідомлення «Не вдалося виконати пошук. Перевірте підключення до інтернету та спробуйте ще раз.»; потім повернув справжній `fetch`.
+- Прочитав консоль: помилок немає; є лише повідомлення Vite і підказка про React DevTools.
