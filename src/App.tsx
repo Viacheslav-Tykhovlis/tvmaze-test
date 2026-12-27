@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { Show } from './api/tvmaze'
 import { ErrorMessage } from './components/ErrorMessage'
 import { Loader } from './components/Loader'
 import { SearchBox } from './components/SearchBox'
 import { ShowGrid } from './components/ShowGrid'
+import { ShowModal } from './components/ShowModal'
 import { ThemeToggle } from './components/ThemeToggle'
 import { useShowSearch } from './hooks/useShowSearch'
 import { useShows } from './hooks/useShows'
@@ -19,6 +20,9 @@ function App() {
   const [query, setQuery] = useState('')
   const search = useShowSearch(query)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  // Only in React state, not in the URL: a reload shows the catalog, not the modal.
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const closeModal = useCallback(() => setSelectedId(null), [])
 
   function handleQueryChange(value: string) {
     setQuery(value)
@@ -28,7 +32,7 @@ function App() {
   function renderShows(shows: Show[]) {
     return (
       <>
-        <ShowGrid shows={shows.slice(0, visibleCount)} />
+        <ShowGrid shows={shows.slice(0, visibleCount)} onSelect={setSelectedId} />
         {visibleCount < shows.length && (
           <div className="mt-10 flex justify-center">
             <button
@@ -74,6 +78,7 @@ function App() {
           </>
         )}
       </div>
+      {selectedId !== null && <ShowModal showId={selectedId} onClose={closeModal} />}
     </main>
   )
 }

@@ -267,3 +267,133 @@ None
 - Очистив поле скриптом. На сторінці знову 24 картки.
 - Видалив скриптом `theme` з `localStorage` і перезавантажив сторінку. Тема світла, як у системі.
 - Прочитав консоль. Помилок немає. Читав лише після останнього завантаження сторінки.
+
+## Feature 4
+
+### Prompt
+
+Наступна фіча: клік на картку серіалу  відкриває мадальне вікно з докладними даними про серіал: оригінальна назва та назва мовою браузера користувача (якщо така назва є), рейтинг серіалу, вікно з делькома скріншотами чи постерами серіалу (якщо такі є), перелік головних та другорядних акторів, якщо API віддає окремо головних і другорядних акторів, якщо ні - то просто перелік акторів, додатково запитай мене яку ще інформацію треба показувати, яка є у відповідях API на будь-який серіал. Модальне вікно закривається кнопкою, клавішею Esc і кліком поза модальним вікном, у вікні немає undefined, null і порожніх полів. Після перезавантаження сторінки відкривається голована сторінка, а не модальне вікно. Готово, коли ти перевіриш всю функціональність як описано пище, а також перевіриш відсутність пустих та невизначених полів. Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив. Якщо в консолі є помилки, наведи їх. Перед планом спитай мене про все, що незрозуміло або що потребує уточнення. Після затвердження плану спершу створи в NOTES.md розділ «Feature 4» з підрозділами Prompt, Plan changes і Plan. У Prompt встав цей промпт без змін. У Plan changes перелічи українською, що я просив змінити в плані, або напиши None. У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+- Прибрати з модального вікна рядки «Тип» і «Розклад», а також поля `type` і `schedule` з даних API.
+- Після code review:
+  - вікно не закривається, якщо виділення тексту почалося всередині вікна і закінчилося на фоні;
+  - назва мовою браузера береться лише з країн, де ця мова єдина основна (без CA, BE, CH для англійської, французької, нідерландської й німецької);
+  - Tab і Shift+Tab тримають фокус усередині вікна;
+  - абзаци опису розділені пробілом;
+  - довгі назви на картках знову обрізаються до двох рядків;
+  - посилання з API показуються лише для `http:` і `https:`;
+  - зображення, яке не завантажилось, пропускається, а фото актора замінюється сірим кружком.
+  - якщо `navigator.languages` порожній, мова береться з `navigator.language`.
+
+### Plan
+
+#### Plan: Show details modal (Feature 4)
+
+##### Context
+A click on a show card opens a modal with details from TVmaze. The modal closes by a button, Esc, or a click outside it. A page reload shows the catalog, not the modal. The modal never shows `undefined`, `null` or empty fields.
+
+User answers:
+- Extra fields: summary; genres, status, language; years, runtime, network/web channel with country; links (official site, IMDb, TVmaze). Type and schedule are not shown and not kept in the API data.
+- Localized name: browser language → country table, first match from `navigator.languages`.
+- Images: posters and backgrounds, up to 10, with «назад/вперед» buttons.
+- Cast: one list «Актори» (the API has no main/secondary split), with photo, name and character.
+
+##### Steps
+0. First: add `## Feature 4` to `NOTES.md` with `### Prompt` (prompt unchanged), `### Plan changes` (Ukrainian, or `None`), `### Plan` (approved plan, headings three levels lower).
+1. `src/api/tvmaze.ts`: `fetchShowDetails(id, signal)` → one request `GET /shows/:id?embed[]=cast&embed[]=images&embed[]=akas`. `toShowDetails(raw)` maps to a `ShowDetails` type where every optional field is `null` or an empty array, never `undefined` or `''`. Links are kept only if they are `http:` or `https:`.
+2. `src/lib/localizedName.ts`: `pickLocalizedName(akas, languages, originalName)`. Small map, e.g. `uk→UA`, `de→DE/AT`, `fr→FR`, `es→ES`, `pl→PL`, with only countries where the language is the one main language (no CA, BE, CH for en/fr/nl/de); a region in the tag (`pt-BR`) wins if it is one of the language's countries. Returns `null` if no match or the name equals the original. If `navigator.languages` is empty, `[navigator.language]` is used.
+3. `src/lib/summaryText.ts`: HTML summary → plain text with `DOMParser` `textContent` (no `dangerouslySetInnerHTML`), with a space between paragraphs, lines and list items.
+4. `src/hooks/useShowDetails.ts`: loads details for the selected id; states loading / error / success; aborts on close.
+5. `src/components/ShowModal.tsx`: overlay + `role="dialog"` `aria-modal`, close button «Закрити», Esc listener, click on the overlay closes (only when the mouse went down on the overlay too, so a text selection that ends there does not close it), click inside does not. Tab and Shift+Tab keep focus inside the modal. Focus goes to the close button and returns to the card. Page scroll is locked while open. Loader and error (with «Спробувати ще раз») inside the modal.
+6. `src/components/ImageGallery.tsx`: one image at a time, counter «3 / 10», buttons hidden when there is one image; no gallery when there are none. An image that fails to load is skipped; a cast photo that fails to load becomes the grey placeholder.
+7. Sections show only when their value is not empty: rating, localized name, details list, summary, links, cast. Status is translated to Ukrainian; genres and language stay as the API gives them.
+8. `ShowCard` gets a `<button>` on the name, stretched over the card (keyboard works; the two-line clamp is on a span inside the button); `ShowGrid` and `App` pass `onSelect`. Selected id is React state only, not the URL, so reload shows the catalog.
+9. UI text in Ukrainian.
+10. Tests: `localizedName.test.ts`, `summaryText.test.ts`, `toShowDetails` in `tvmaze.test.ts`; `App.test.tsx`: card click opens modal, button / Esc / overlay close it, inside click does not; a show with all optional fields `null` gives no «undefined», «null» or empty headings.
+11. No commit.
+
+##### Decisions
+- Custom dialog, not native `<dialog>`: jsdom has weak `showModal` support, and tests need it.
+- TVmaze `name` is treated as the original name.
+- No new dependencies.
+
+##### Verification
+- `npm run build`, `npm run lint`, `npx vitest run`.
+- Browser (Claude in Chrome, `npm run dev`): open 3+ shows by mouse click, incl. one with few data; check each close method; reload with modal open → catalog; script scan of the modal text for `undefined`, `null` and empty elements; gallery buttons; console errors.
+- Report: what I checked, what I saw, what I did not check (e.g. other browser languages only by script override).
+
+### Code review
+
+`/code-review` знайшов 9 зауважень: 5 важливих і 4 дрібні.
+
+1. Вікно закривалось, якщо виділення тексту починалось усередині вікна, а кнопку миші відпускали над фоном. Рішення: виправити, як запропоновано (закривати, лише якщо і `mousedown`, і `click` були на фоні).
+2. Назва «мовою браузера» могла бути іншою мовою, бо в таблиці мов були країни з кількома мовами (`en→CA`, `fr→BE/CH`, `nl→BE`, `de→CH`). Рішення: виправити, як запропоновано (лишити тільки країни з однією основною мовою).
+3. Tab і Shift+Tab виводили фокус з вікна на елементи за фоном. Рішення: тримати фокус усередині вікна.
+4. Абзаци опису зливались без пробілу (`<p>A.</p><p>B.</p>` → «A.B.»). Рішення: виправити, як запропоновано (пробіл між блоками і тест без `\n` між абзацами).
+5. Довгі назви на картках, імовірно, більше не обрізались до двох рядків, бо `line-clamp-2` стояв на `h2`, а текст був у кнопці. Рішення: виправити, як запропоновано (`line-clamp-2` на `span` усередині кнопки).
+6. Якщо `navigator.languages` — порожній масив, запасне `navigator.language` не спрацьовувало. Рішення: користувач попросив варіанти, а потім вибрав варіант A (`navigator.languages`, якщо масив не порожній, інакше `[navigator.language]`).
+7. Посилання з API (`officialSite`, `tvmazeUrl`) не перевірялись на схему, тож `data:` проходило. Рішення: виправити, як запропоновано (лишати тільки `http:` і `https:`).
+8. Битий файл зображення в галереї або фото актора давав порожній блок. Рішення: виправити, як запропоновано (обробник `onError`).
+9. У «Plan changes» стояло `None`, хоча після затвердження плану користувач попросив прибрати «Тип» і «Розклад». Рішення: записати зміни в план.
+
+### After review
+
+- Виправити пункти 1, 2, 4, 5, 7 і 8 так, як запропонував `/code-review`.
+- Пункт 3: тримати фокус усередині вікна.
+- Пункт 6: пояснити, які є варіанти. Після пояснення користувач вибрав варіант A.
+- Пункт 9: записати зміни в план.
+
+### Browser check
+
+Перевірку я робив у Chrome за адресою `http://localhost:5173`, вікно шириною 1140 px. Сторінку обслуговував dev-сервер Vite, який уже працював для цього проєкту.
+
+Перша перевірка:
+
+- Відкрив сторінку. Видно каталог із картками.
+- Клікнув мишею по картинці картки Breaking Bad. Відкрилось вікно: заголовок «Во все тяжкие», рядок «Оригінальна назва: Breaking Bad», ★ 9.2, галерея «1 / 10». Рядки таблиці: Жанри, Тип, Статус, Мова, Роки показу, Тривалість серії, Розклад, Канал.
+- Зчитав скриптом `navigator.languages`: `ru-RU, ru, en-US, en`. Тому назва російською правильна. У відповіді API є також українська назва «Пуститися берега». `ended` = `2019-10-11`, тож «2008–2019» відповідає API.
+- Клікнув «Вперед». Лічильник став «2 / 10», але картинка була схожа на першу. Скрипт показав, що це інший файл постера (`2400.jpg`).
+- Клікнув «Вперед» ще двічі. Лічильник «4 / 10», видно інший постер.
+- Прокрутив вікно вниз. Видно «Опис», 11 акторів із фото і ролями, посилання «Офіційний сайт», «IMDb», «TVmaze». Скриптом перевірив, що сторінка під вікном не прокручується (`body` має `overflow: hidden`).
+- Скриптом запросив зображення Breaking Bad з API. Там 26 постерів і 1 кадр (background), і кадр стоїть після 25 постерів, тож через ліміт у 10 він не потрапляв у галерею. Після цього я змінив порядок: головне зображення, потім кадри, потім постери.
+- Перезавантажив сторінку з відкритим вікном. Вікна немає, видно 24 картки.
+- Клікнув по Breaking Bad, потім «Вперед». На «2 / 10» тепер кадр.
+- Натиснув Esc. Вікно закрилось, прокрутка сторінки повернулась, фокус на картці Breaking Bad.
+- Клікнув по Firefly. Заголовок «Светлячок», галерея «1 / 5».
+- Клікнув мишею по тексту всередині вікна. Вікно лишилось відкритим.
+- Клікнув по темному фону поза вікном. Вікно закрилось.
+- Клікнув по Game of Thrones, а потім по ✕. Вікно було закрите, але я не перевірив, що воно перед тим відкрилось.
+- Повторив: клікнув по Game of Thrones, скрипт показав відкрите вікно «Игра престолов». Клікнув ✕, вікно закрилось.
+- Скриптом відкрив усі 24 картки і шукав `undefined`, `null`, `NaN` і порожні елементи. Перший прохід дав хибні збіги (без урахування регістру `nan` є в слові «financial»). Другий прохід (межі слів, з урахуванням регістру): 24 з 24 без проблем.
+- Скриптом знайшов в API серіал без рейтингу, опису і картинки. Ввів у поле пошуку «Domowe przedszkole» і клікнув по картці. У вікні лише Жанри, Тип, Статус, Мова, Розклад, Канал і посилання «TVmaze». Скрипт: немає `undefined`, `null`, `NaN`, порожніх елементів 0.
+- Натиснув Esc і клікнув кнопку теми. Увімкнулась темна тема.
+- Підмінив скриптом `fetch`, щоб запит даних серіалу падав, і відкрив картку скриптом. У вікні повідомлення «Не вдалося завантажити дані про серіал…» і кнопка «Спробувати ще раз».
+- Повернув справжній `fetch` і клікнув «Спробувати ще раз». Дані завантажились.
+- Прочитав консоль. Помилок немає.
+- Натиснув Esc і клікнув кнопку теми. Тема світла, `localStorage['theme']` = `light`.
+
+Після того як я прибрав «Тип» і «Розклад» з вікна:
+
+- Перезавантажив сторінку скриптом і відкрив першу картку скриптом. Рядки таблиці: Жанри, Статус, Мова, Роки показу, Тривалість серії, Канал. Зробив знімок екрана. Сторінка була в темній темі, `localStorage['theme']` = `dark`.
+- Прочитав консоль. Помилок немає.
+
+Після того як я прибрав `type` і `schedule` з даних API:
+
+- Перезавантажив сторінку скриптом і відкрив першу картку скриптом. Ті самі 6 рядків таблиці.
+- Прочитав консоль. Помилок немає.
+
+Після виправлень за code review:
+
+- Перезавантажив сторінку. Підставив скриптом довгу назву у дві картки: одну з новою розміткою, одну зі старою (`line-clamp-2` на `h2`). Збільшений знімок: нова назва обрізана до 2 рядків із «…», стара займає 3 рядки.
+- Перезавантажив сторінку і клікнув по Breaking Bad. Протягнув мишею виділення від «Drama, Crime…» до фону праворуч від вікна. Вікно лишилось відкритим, текст виділився.
+- Поставив скриптом фокус на «Закрити» і натиснув Shift+Tab. Фокус перейшов на посилання «TVmaze» у вікні.
+- Натиснув Tab. Фокус повернувся на «Закрити».
+- Скриптом відкрив усі 24 картки. 24 з 24 без проблем, злитих речень в описах немає, натискання і клік по фону закривають кожне вікно. У трьох описах, які я переглянув в API, не було двох абзаців підряд.
+- Прочитав консоль. Помилок немає.
+
+Після виправлення для порожнього `navigator.languages` (варіант A):
+
+- Перезавантажив сторінку скриптом і двічі відкрив першу картку скриптом. Зі справжніми мовами заголовок «Во все тяжкие». Після підміни `navigator.languages = []` і `navigator.language = uk-UA` заголовок «Пуститися берега». Потім повернув справжні мови.
+- Прочитав консоль. Помилок немає.
