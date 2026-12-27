@@ -4,8 +4,10 @@ import { ErrorMessage } from './components/ErrorMessage'
 import { Loader } from './components/Loader'
 import { SearchBox } from './components/SearchBox'
 import { ShowGrid } from './components/ShowGrid'
+import { ThemeToggle } from './components/ThemeToggle'
 import { useShowSearch } from './hooks/useShowSearch'
 import { useShows } from './hooks/useShows'
+import { useTheme } from './hooks/useTheme'
 
 const PAGE_SIZE = 24
 const SEARCH_ERROR =
@@ -13,6 +15,7 @@ const SEARCH_ERROR =
 
 function App() {
   const state = useShows()
+  const { theme, toggle } = useTheme()
   const [query, setQuery] = useState('')
   const search = useShowSearch(query)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
@@ -42,9 +45,12 @@ function App() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-900 px-4 py-10 text-slate-100">
+    <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
       <div className="mx-auto max-w-6xl">
-        <h1 className="mb-8 text-3xl font-bold">Каталог серіалів</h1>
+        <header className="mb-8 flex items-center justify-between gap-4">
+          <h1 className="text-3xl font-bold">Каталог серіалів</h1>
+          <ThemeToggle theme={theme} onToggle={toggle} />
+        </header>
         <SearchBox value={query} onChange={handleQueryChange} />
 
         {search.status === 'idle' ? (
@@ -61,7 +67,7 @@ function App() {
               (search.shows.length > 0 ? (
                 renderShows(search.shows)
               ) : (
-                <p className="py-24 text-center text-slate-300">
+                <p className="py-24 text-center text-slate-600 dark:text-slate-300">
                   За запитом «{query.trim()}» нічого не знайдено.
                 </p>
               ))}

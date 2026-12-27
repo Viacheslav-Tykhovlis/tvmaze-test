@@ -4,7 +4,7 @@ export function ShowCard({ show }: { show: Show }) {
   return (
     <article
       data-testid="show-card"
-      className="flex flex-col overflow-hidden rounded-xl bg-slate-800 shadow-lg ring-1 ring-white/10"
+      className="flex flex-col overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-white/10"
     >
       {show.imageUrl ? (
         <img
@@ -17,14 +17,14 @@ export function ShowCard({ show }: { show: Show }) {
         <div
           role="img"
           aria-label={show.name}
-          className="aspect-[2/3] w-full bg-slate-700"
+          className="aspect-[2/3] w-full bg-slate-200 dark:bg-slate-700"
         />
       )}
       <div className="flex flex-1 flex-col gap-1 p-3">
-        <h2 className="line-clamp-2 font-semibold text-slate-50">{show.name}</h2>
+        <h2 className="line-clamp-2 font-semibold text-slate-900 dark:text-slate-50">{show.name}</h2>
         <div className="mt-auto flex items-center justify-between text-sm">
-          <span className="text-slate-400">{show.year ?? '—'}</span>
-          <span className="font-medium text-amber-400" aria-label="Рейтинг">
+          <span className="text-slate-600 dark:text-slate-400">{show.year ?? '—'}</span>
+          <span className="font-medium text-amber-600 dark:text-amber-400" aria-label="Рейтинг">
             ★ {show.rating !== null ? show.rating.toFixed(1) : '—'}
           </span>
         </div>

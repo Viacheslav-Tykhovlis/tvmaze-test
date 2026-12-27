@@ -182,3 +182,88 @@ Note: the code has no search function yet. I add `searchShows` next to `fetchSho
 - Очистив поле (Cmd+A, Backspace): скрипт знайшов 24 картки, перша — Breaking Bad, кнопка «Більше» на місці.
 - Підмінив скриптом `fetch`, щоб пошуковий запит падав, і ввів `friends`: на знімку екрана є повідомлення «Не вдалося виконати пошук. Перевірте підключення до інтернету та спробуйте ще раз.»; потім повернув справжній `fetch`.
 - Прочитав консоль: помилок немає; є лише повідомлення Vite і підказка про React DevTools.
+
+## Feature 3
+
+### Prompt
+
+Додай перемикач світлої і темної теми. Вибрана тема зберігається після перезавантаження сторінки. Готово, коли в режимі світлої теми фон и основні елементи зображуються в світлих тонах, в режимі темної теми зображуються в темних тонах. Перевір це в браузері, перевіривши колір у всіх основних елементів. Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив. Якщо в консолі є помилки, наведи їх. Перед планом спитай мене про все, що незрозуміло. Після затвердження плану спершу створи в NOTES.md розділ «Feature 3» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін. У Plan changes перелічи українською, що я просив змінити в плані, або напиши None. У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: Light and dark theme toggle (Feature 3)
+
+##### Context
+The page is now always dark (`bg-slate-900`, `slate-*` colors in every component).
+The user wants a toggle between a light and a dark theme. The chosen theme survives a page reload.
+Done means: in the light theme the background and main elements are light; in the dark theme they are dark.
+
+User answers:
+- First visit (no saved choice): the theme follows the system (`prefers-color-scheme`).
+- Two options only: light and dark.
+- An icon button (☀ / ☾) to the right of the heading «Каталог серіалів».
+
+##### Steps
+0. First: add to `NOTES.md` the section `## Feature 3` with:
+   - `### Prompt`: the user's prompt, unchanged.
+   - `### Plan changes`: in Ukrainian, what the user asked to change in the plan, or `None`.
+   - `### Plan`: this approved plan, unchanged, with every heading three levels lower (`#` → `####`, `##` → `#####`).
+1. `src/index.css`: add `@custom-variant dark (&:where(.dark, .dark *));` (Tailwind v4), so `dark:` follows the `dark` class on `<html>`, not only the system setting.
+2. `index.html`: a small inline script in `<head>` reads `localStorage['theme']`; if it is missing or invalid, it uses `matchMedia('(prefers-color-scheme: dark)')`. It sets the `dark` class on `<html>` before React renders, so the wrong theme does not flash on reload. Wrapped in `try/catch` (blocked storage → system theme).
+3. `src/lib/theme.ts`: `Theme = 'light' | 'dark'`, `getInitialTheme()` (same logic as step 2), `applyTheme(theme)` (toggles the class and sets `color-scheme`), `saveTheme(theme)` (`localStorage`, errors ignored).
+4. `src/hooks/useTheme.ts`: state from `getInitialTheme()`; on change calls `applyTheme` and `saveTheme`; returns `{ theme, toggle }`.
+5. `src/components/ThemeToggle.tsx`: `<button type="button">` with the icon ☾ in the light theme and ☀ in the dark theme, `aria-label` «Увімкнути темну тему» / «Увімкнути світлу тему», `aria-pressed` not used (the label says the action).
+6. `src/App.tsx`: a header row with the heading on the left and `ThemeToggle` on the right.
+7. Colors: light classes by default, the current dark classes with `dark:`. Light palette: page `bg-slate-50`/`text-slate-900`, cards and search field `bg-white` with `ring-slate-200`, secondary text `text-slate-600`, rating `text-amber-600`, loader track `border-slate-300`, error box `bg-red-50 text-red-800 ring-red-300`, image placeholder `bg-slate-200`. Files: `App.tsx`, `ShowCard.tsx`, `SearchBox.tsx`, `Loader.tsx`, `ErrorMessage.tsx`. The amber buttons stay the same in both themes.
+8. UI text is in Ukrainian.
+9. Tests:
+   - `src/lib/theme.test.ts`: saved value wins; no saved value → system theme (mocked `matchMedia`); invalid value → system theme; blocked `localStorage` does not throw.
+   - `src/App.test.tsx`: clicking the toggle sets/removes the `dark` class on `<html>`, changes the label and saves to `localStorage`; a saved `light` gives a light page after a new render.
+   - `src/setupTests.ts`: a default `matchMedia` stub (jsdom has none), and clearing `localStorage` and the `dark` class after each test.
+10. No commit. The user asks for one when they are ready.
+
+##### Decisions
+- The theme is a class on `<html>`, not a React context: Tailwind reads it, and the inline script can set it before React.
+- The logic of step 2 is duplicated in `index.html` and `theme.ts`, because the inline script cannot import modules. It is about 5 lines.
+- After the user picks a theme, later system theme changes are ignored until `localStorage` is cleared.
+
+##### Verification
+- `npm run build`, `npm run lint`, `npx vitest run`.
+- Browser (Claude in Chrome): `npm run dev`, 1280 px width.
+  - For each theme, read by script `getComputedStyle` (background, text color, border/ring) of: page `<main>`, heading, search field, label, the first card, card title, year, rating, the «Більше» button, the toggle. Check that the background luminance is high in light and low in dark; screenshot of both.
+  - Loader and error box: replace `fetch` (hanging / failing) and check their colors in both themes; if I cannot, I say so.
+  - Toggle → reload → the same theme; check `localStorage['theme']`.
+  - Clear `localStorage` and reload: the theme matches the system; I can check only the system theme this Mac has now.
+  - Click the toggle with the mouse, not only with a script.
+  - Read the console errors and report them.
+- The report says what I checked, what I saw and what I did not check.
+
+### Code review
+
+- `/code-review` (рівень за замовчуванням, без дрібних зауважень і без помилок, що були до змін) не знайшов важливих проблем: «No important findings». Знахідок для рішення не було.
+
+### After review
+
+None
+
+### Browser check
+
+Перевірку в браузері я зробив у Chrome за адресою `http://localhost:5173`, вікно шириною 1280 px. У macOS зараз світла тема.
+
+- Відкрив сторінку без збереженого вибору і через 1,5 с зчитав кольори скриптом (`getComputedStyle`). Тема світла, `localStorage['theme']` порожній. Фон сторінки майже білий. Картки, поле пошуку і кнопка теми білі. Заголовок, назви карток і текст у полі темні. Підпис поля і рік сірі, рейтинг бурштиновий, кнопка «Більше» бурштинова з темним текстом.
+- Зробив знімок екрана. Видно світлу сторінку і кнопку ☾ праворуч від заголовка «Каталог серіалів».
+- Клікнув мишею на кнопку теми і зчитав кольори скриптом. Тема темна, у `localStorage['theme']` записано `dark`, підпис кнопки «Увімкнути світлу тему». Фон сторінки темно-синій, картки і поле пошуку темні. Заголовок, назви карток і текст у полі світлі. Підпис поля і рік світло-сірі, рейтинг бурштиновий, кнопка «Більше» не змінилась.
+- Зробив знімок екрана. Видно темну сторінку і кнопку ☀.
+- Через 0,8 с ще раз зчитав кольори кнопки теми, бо перше зчитування припало на анімацію переходу. Іконка бурштинова, фон кнопки темно-сірий (курсор був на кнопці).
+- Перезавантажив сторінку. Тема лишилась темною, у `localStorage['theme']` значення `dark`.
+- Підмінив скриптом `fetch` на запит без відповіді і ввів у поле пошуку текст скриптом, у темній і у світлій темі. Тему перемикав скриптом (`click()`). Індикатор завантаження: у темній темі текст світло-сірий, а кільце темно-сіре з бурштиновим верхом. У світлій темі текст сірий, а кільце світло-сіре з бурштиновим верхом.
+- Підмінив скриптом `fetch` на запит, що падає, і ввів у поле інший текст, в обох темах. Повідомлення про помилку: у темній темі фон темно-червоний, текст світлий. У світлій темі фон світло-рожевий, текст темно-червоний.
+- Повернув справжній `fetch` і ввів скриптом безглуздий запит, в обох темах. Видно «За запитом «…» нічого не знайдено.»: у темній темі текст світло-сірий, у світлій сірий.
+- Очистив поле скриптом. На сторінці знову 24 картки.
+- Видалив скриптом `theme` з `localStorage` і перезавантажив сторінку. Тема світла, як у системі.
+- Прочитав консоль. Помилок немає. Читав лише після останнього завантаження сторінки.

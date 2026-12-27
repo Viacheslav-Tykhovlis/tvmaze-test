@@ -208,3 +208,31 @@ describe('App search', () => {
     expect(screen.getByRole('button', { name: 'Більше' })).toBeInTheDocument()
   })
 })
+
+describe('App theme', () => {
+  it('toggles between the light and the dark theme and saves the choice', async () => {
+    mockFetchOk(apiShows)
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+    const root = document.documentElement
+
+    expect(root).not.toHaveClass('dark')
+    fireEvent.click(screen.getByRole('button', { name: 'Увімкнути темну тему' }))
+    expect(root).toHaveClass('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Увімкнути світлу тему' }))
+    expect(root).not.toHaveClass('dark')
+    expect(localStorage.getItem('theme')).toBe('light')
+  })
+
+  it('keeps the saved theme after a new render', async () => {
+    localStorage.setItem('theme', 'dark')
+    mockFetchOk(apiShows)
+    render(<App />)
+    await screen.findAllByTestId('show-card')
+
+    expect(document.documentElement).toHaveClass('dark')
+    expect(screen.getByRole('button', { name: 'Увімкнути світлу тему' })).toBeInTheDocument()
+  })
+})

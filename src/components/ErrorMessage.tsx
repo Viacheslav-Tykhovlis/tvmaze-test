@@ -11,7 +11,7 @@ export function ErrorMessage({
   return (
     <div
       role="alert"
-      className="mx-auto max-w-xl rounded-xl bg-red-950/60 p-6 text-center text-red-100 ring-1 ring-red-500/40"
+      className="mx-auto max-w-xl rounded-xl bg-red-50 p-6 text-center text-red-800 ring-1 ring-red-300 dark:bg-red-950/60 dark:text-red-100 dark:ring-red-500/40"
     >
       <p>{message}</p>
       {onRetry && (
